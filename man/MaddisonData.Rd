@@ -7,7 +7,7 @@
 \format{
 \subsection{\code{MaddisonData}}{
 
-A data frame with 4 columns:
+An object of class \code{MaddisonData}, being a tibble with 4 columns:
 \describe{
 \item{ISO}{3-letter ISO country code}
 \item{year}{numeric year starting with year 1 CE}
@@ -27,14 +27,15 @@ MaddisonData
 The
 \href{https://en.wikipedia.org/wiki/Maddison_Project}{Maddison project}
 collates historical economic statistics from many sources.
-\code{MaddisonCountries} is a \code{\link{data.frame}} of all (\code{countrycode}, \code{country},
-\code{region}) combinations in those data. This object provides easy access to
-the 2023 version of the Maddison project data downloaded 2025-08-28.
+\code{MaddisonData} is an object of class \code{MaddisonData}, which is a \code{\link[tibble:tibble]{tibble}}
+with columns (\code{ISO}, \code{year}, \code{gdpppc}, \code{pop}) of all the data in the
+Maddison project data. This object provides easy access to the 2023 version
+of the Maddison project data downloaded 2025-08-28.
 }
 \examples{
 # Get the countrycode for a country
 subset(MaddisonCountries, country=='United Kingdom', ISO)
 # Select  
-str(GBR <- MaddisonData[MaddisonData$ISO=='GBR', ])
+str(GBR <- subset(MaddisonData, ISO=='GBR'))
 }
 \keyword{datasets}

@@ -25,18 +25,6 @@ a \code{\link{data.frame}} with columns
 \item \code{n} = sum of \verb{(paste0(x, 'End')} - \code{paste0(x, 'Begin') + 1} for \code{ISO}.
 \item \code{p} = \code{n/(paste0(x, 'End') - paste0(x, 'Begin') + 1)}.
 })
-
-(defaults:
-\itemize{
-\item \code{ISO} = One row for each level of \code{ISO} in \code{unique(object[, 'ISO'])}
-\item \code{yearBegin} = earliest \verb{object[, 'yearBegin')]} for \code{ISO}
-\item \code{yearEnd} = last \verb{object[, 'yearEnd')]} for \code{ISO}
-\item \code{n} = sum of \code{('yearEnd' - 'yearBegin' + 1)} for \code{ISO}.
-\item \code{p} = \code{n/(yearEnd - yearBegin + 1)}.
-}
-
-[, 'yearBegin')]: R:,\%20'yearBegin')
-[, 'yearEnd')]: R:,\%20'yearEnd')
 }
 \description{
 \code{summary.MaddisonLeaders} returns a \code{\link{data.frame}} with columns \code{ISO},

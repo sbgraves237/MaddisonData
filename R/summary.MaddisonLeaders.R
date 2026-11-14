@@ -18,15 +18,6 @@
 #' \item `p` = `n/(paste0(x, 'End') - paste0(x, 'Begin') + 1)`.           
 #' })
 #' 
-#' (defaults: 
-#' \itemize{
-#' \item `ISO` = One row for each level of `ISO` in `unique(object[, 'ISO'])`
-#' \item `yearBegin` = earliest `object[, 'yearBegin')]` for `ISO`
-#' \item `yearEnd` = last `object[, 'yearEnd')]` for `ISO`
-#' \item `n` = sum of `('yearEnd' - 'yearBegin' + 1)` for `ISO`. 
-#' \item `p` = `n/(yearEnd - yearBegin + 1)`.            
-#' }
-#' 
 #' @export
 #'
 #' @examples

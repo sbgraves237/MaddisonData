@@ -4,8 +4,8 @@
 #' The 
 #' \href{https://en.wikipedia.org/wiki/Maddison_Project}{Maddison project} 
 #' collates historical economic statistics from many sources. 
-#' `MaddisonCountries` is a [`data.frame`] of all (`countrycode`, `country`, 
-#' `region`) combinations in those data. 
+#' `MaddisonCountries` is a [`data.frame`] of all (`ISO [countrycode]`, 
+#' `country`, `region`) combinations in those data. 
 #'
 #' @format ## `MaddisonCountries`
 #' A data frame with 3 columns: 

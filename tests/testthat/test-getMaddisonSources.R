@@ -13,7 +13,7 @@ test_that("getMaddisonSources", {
       yearBegin=rep(1500, 2), yearEnd=rep(1790, 2)) ) #GBR, USA 1500-1790 
 # MDPall_
   MDP1 <- data.frame(ISO=character(3), 
-    years=c('2008-', '1990-', '1, .., 2022'), 
+    years=c('2008-', '1990-', '1, ..., 2022'), 
     source=c(paste('GDP pc(2008-): Total Economy Database (TED) of the',
           'Conference Board for all countries included in TED', 
           '[https://www.conference-board.org/topics/total-economy-database].',
@@ -34,7 +34,7 @@ test_that("getMaddisonSources", {
   }
   expect_equal(MDPall, MDPall_)
 # MDPonly   
-  MDPonly_ <- data.frame(ISO='', years='1, .., 2022', 
+  MDPonly_ <- data.frame(ISO='', years='1, ..., 2022', 
     source=paste('Jutta Bolt and Jan Luiten Van Zanden (2024)', 
       '"Maddison style estimates of the evolution of the world economy:', 
       'A new 2023 update", Journal of Economic Surveys, 1-41') )

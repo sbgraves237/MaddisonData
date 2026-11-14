@@ -147,6 +147,7 @@ First identify all rows of `MaddisonData` with both `gdppc` and `pop` `NA`.
 NAs <- with(MaddisonData0, is.na(gdppc) & is.na(pop))
 str(MaddisonData <- MaddisonData0[!NAs, c(1, 4:6)])
 names(MaddisonData)[1] <- 'ISO' 
+class(MaddisonData) <- unique(c('MaddisonData', class(MaddisonData)))
 
 save(MaddisonData, file='MaddisonData.rdb', 
        compress=TRUE)  

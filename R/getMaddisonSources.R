@@ -77,7 +77,7 @@ getMaddisonSources <- function(ISO=NULL, plot=TRUE,
       stop(notInMsg)
     }
   }
-  ISOsrc <- data.frame(ISO='', years='1, .., 2022', 
+  ISOsrc <- data.frame(ISO='', years='1, ..., 2022', 
     source=paste('Jutta Bolt and Jan Luiten Van Zanden (2024)', 
         '"Maddison style estimates of the evolution of the world economy:',
         'A new 2023 update", Journal of Economic Surveys, 1-41') )

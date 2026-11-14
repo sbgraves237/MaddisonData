@@ -31,8 +31,8 @@ MaddisonCountries
 The
 \href{https://en.wikipedia.org/wiki/Maddison_Project}{Maddison project}
 collates historical economic statistics from many sources.
-\code{MaddisonCountries} is a \code{\link{data.frame}} of all (\code{countrycode}, \code{country},
-\code{region}) combinations in those data.
+\code{MaddisonCountries} is a \code{\link{data.frame}} of all (\code{ISO [countrycode]},
+\code{country}, \code{region}) combinations in those data.
 }
 \examples{
 # Get the country for a countrycode (IS)

@@ -74,10 +74,12 @@ test_that("ggplotPath", {
                           color=c(USA='blue', GBR='red'), 
                           linetype=c(GBR='dotted', USA='dashed'))  
 #  expect_equal(GBR_USA2b, GBR_USA2c) #plots look the same but aren't internally
+# THE FOLLOWING TWO PRINT A MESSAGE, Mismath between names(color) and groups:
   expect_error(ggplotPath('year', 'gdppc', 'ISO', GBR_USA, 1000, 
                             color=c(gbr='red', usa='blue'), 
                             linetype=c(GBR='dotted', USA='dashed')) )  
   expect_error(ggplotPath('year', 'gdppc', 'ISO', GBR_USA, 1000, 
                           color=c(GBR='red', USA='blue'), 
                           linetype=c(gbr='dotted', usa='dashed'))  )
+# but are fine. This is expected. 
 })

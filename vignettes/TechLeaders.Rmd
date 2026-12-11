@@ -4,7 +4,7 @@ author: "Spencer Graves"
 date: "`r Sys.Date()`"
 output: html_document
 vignette: >
-  %\VignetteIndexEntry{TechLeaders}
+  %\VignetteIndexEntry{Identifying MaddisonData leaders}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---

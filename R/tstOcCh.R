@@ -31,8 +31,8 @@
 #'      followed by 1:10, suggesting two abrupt changes in slope: one at year = 
 #'      21 to negative slope followed by a second abrupt change to postive 
 #'      slope at year = 31.}
-#'   \item{y0.1, y0.9, y1.1, y1.9, y5.1, y5.9}{beig simulated observations with 
-#'      standard deviation of measurement error = 0.1 or 0.9 added to the 
+#'   \item{y0.1, y0.9, y1.1, y1.9, y5.1, y5.9}{being simulated observations 
+#'      with standard deviation of measurement error = 0.1 or 0.9 added to the 
 #'      unobserved levels y0, y1, and y5, respecitvely}
 #' }
 #' @examples
@@ -47,4 +47,6 @@
 #' tstOcCh$y5.9 <- (tstOcCh$y5 + 0.9*rnorm(20))
 #' 
 #' with(tstOcCh, matplot(year, cbind(y5, y5.1, y5.9), type='b'))
-
+#' @source made up like this code, then `save(tstOdDh, file=..rdb)`, 
+#'     change extension from `rdb` to `rda`, and move to `\data`
+"tstOcCh"

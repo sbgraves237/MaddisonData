@@ -1,5 +1,6 @@
 #' tstOcCh 
 #' 
+#' 
 #' @description
 #' Dataset to test occasional changes in slope.   
 #'
@@ -51,4 +52,8 @@
 #' with(tstOcCh, matplot(year, cbind(y5, y5.1, y5.9), type='b'))
 #' @source made up like this code, then `save(tstOdDh, file=..rdb)`, 
 #'     change extension from `rdb` to `rda`, and move to `\data`
-"tstOcCh"
+#' @docType data
+#' @keywords datasets
+#' @usage data(tstOcCh)
+#' @name tstOcCh
+NULL

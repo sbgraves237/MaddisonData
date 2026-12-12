@@ -21,9 +21,10 @@
 #' observed with error with standard devitions of 0.1 and 0.9. 
 #'
 #' @format ## `tstOcCh`
-#' A [`data.frame`] with 10 columns: 
+#' A [`data.frame`] with 11 columns: 
 #' \describe{
 #'   \item{year}{c(11:20, 31:40)}
+#'   \item{dyr}{c(1, diff(year))}
 #'   \item{y0}{unobserved level that is constant 0}
 #'   \item{y1}{unobserved level that is constant 1 for 10 observations 
 #'      followed by 1:10, suggesting an abrupt change in slope at year = 31}
@@ -36,8 +37,9 @@
 #'      unobserved levels y0, y1, and y5, respecitvely}
 #' }
 #' @examples
-#' tstOcCh <- data.frame(year=c(11:20, 31:40), y0=0, y1=c(rep(1, 10), 1:10), 
-#'   y5=c(rep(5, 10), 1:10))
+#' year <- c(11:20, 31:40)
+#' tstOcCh <- data.frame(year=year, dyr=c(1, diff(year)), y0=0, 
+#'       y1=c(rep(1, 10), 1:10), y5=c(rep(5, 10), 1:10))
 #' set.seed(1)
 #' tstOcCh$y0.1 <- (tstOcCh$y0 + 0.1*rnorm(20))
 #' tstOcCh$y0.9 <- (tstOcCh$y0 + 0.9*rnorm(20))

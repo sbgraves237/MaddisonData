@@ -29,7 +29,7 @@ made up like this code, then \code{save(tstOdDh, file=..rdb)},
 change extension from \code{rdb} to \code{rda}, and move to \verb{\\data}
 }
 \usage{
-tstOcCh
+data(tstOcCh)
 }
 \description{
 Dataset to test occasional changes in slope.

@@ -1,0 +1,304 @@
+---
+title: "Occasional changes in slope"
+author: "Spencer Graves"
+date: "`r Sys.Date()`"
+output: html_document
+vignette: >
+  %\VignetteIndexEntry{Occasional changes in slope}
+  %\VignetteEngine{knitr::rmarkdown}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(RefManageR)
+library(MaddisonData)
+bibFile <- path_package2("MaddisonData.bib", 
+                         subdirs='vignettes')
+bib <- ReadBib(bibFile, check = FALSE)
+BibOptions(check.entries = FALSE, style = "markdown", 
+           cite.style = "authoryear", bib.style = "numeric")
+```
+
+## Abstract 
+
+Semilog plots of `gdppc` by country of many countries in `MaddisonData` display relatively constant slope for most years punctuated by occasional jumps in the slope in ~2% of years. This vignette describes how to use the [`KFAS`](https://github.com/helske/KFAS) package for R to model such data. Fitting requires the user to supply the dates of the jumps. 
+
+## State space model 
+
+[Kalman filtering](https://en.wikipedia.org/wiki/Kalman_filter), aka state space modeling, is like [Weighted least squares](https://en.wikipedia.org/wiki/Weighted_least_squares) computed one observation at a time with weights typically declining exponentially with age. This is equivalent to assuming that the regression coefficient ("state vector") follow a random walk, evolving over time. The weight on the last observation (or the weight on the deviation of that observation from prediction) is called the Kalman gain.  Bayesian sequential updating produces a varying Kalman gain, though in many applications the Kalman gain converges to a constant.  
+
+State space modeling with the [KFAS](https://rweb.crmda.ku.edu/cran/web/packages/KFAS/KFAS.pdf) package assumes the following measurement and state transition equations:  
+
+$$y_t = Z_t \alpha_t + \epsilon_t$$
+
+$$\alpha_{t+1} = T_t \alpha_t + R_t \eta_t.$$
+
+where $\epsilon_t \tilde\ N(0, H_t)$, $\eta_t \tilde\ N(0, I)$ and $\alpha_1 \tilde\ N(a_1, P_1)$, independent of each other.  In this, $y_t$ is a $p$-vector (where $p$ may actually vary with $t$), $\alpha_t$ is $m$-dimensional, and $\eta_t$ has dimension $k$.  (See `r Citet(bib, "DurbinKoopman")` for more detail on this model.)
+
+We initially assume that $y_t$ is `log(realGDPperCapita)` for a single country. Generalizations could assume that $y_t$ could include `log(pop)` for that country or even for multiple countries. The [`tstOcCh`] dataset includes six simulated response variables `y0.1`, ..., `y5.9` with 20 observations for `year` = 11, ..., 40 with a gap in the middle, as is found in some series, e.g., for Holland / the Netherlands (`NLD`), in `MaddisonData`. This makes it easy to test the code with a small computational burden. 
+
+The dimensionality of $\alpha_t$ can be different for different models, but the first component will usually be the level and the second slope.  Thus, with a univariate $y_t$, $Z_t$ will be a row vector with 1 in the first position and 0 elsewhere. This typically forces $H_t$, $T_t$, $R_t$, and $P_1$ to change between models.  
+
+Let $d_t$ = `diff(year)` = 1 for sequential observations and the size of the gap with missing observations. 
+
+In addition, some models have diffuse initialization for the state vector.  These are specified by a model component $P_{1,\infty}$;  see `r Citet(bib, "KFASarticle")` or [SSmodel](http://rpackages.ianhowson.com/cran/KFAS/man/logLik.SSModel.html).  And the different models require estimating different parameters.  
+
+In particular, for occasional changes with possibly missing observations in a univariate $y_t$, $H_t$ is a 1 x 1 matrix with its single element being the standaard deviation of the measurement error, presumably estimated by maximum likelihood or via the Bayesian posterior. $T_t$ is as follows: 
+
+$$
+T_t = \left(\begin{array}{cc} 
+1 & d_t\\
+0 & 1
+\end{array}\right)
+$$ 
+
+Similarly, $R_t$ is as follows: 
+
+$$
+R_t = \left(\begin{array}{cc} 
+d_t \rho_1 & 0\\
+0 & j_t \rho_2
+\end{array}\right)
+$$
+
+where $\rho_1$ = the migration standard deviation for one `year` for the level,
+$j_t$ = 1 for years with a change in slope and 0 otherwise, and $\rho_2$ = the standard deviation of changes in slope when they actually occur.
+
+## Coding 
+
+Following examples in `r Citet(bib, "Helske17")` and the documentation for [`fitSSM`], all the matrices that are time varying must be coded in 3-dimensional arrays, and all matrix values to be estimated are modified using a the `updatefn` argument to `fitSSM`. We next create templates for the required matrices and arrays inside function `OcChMdl`. 
+
+```{r }
+library(KFAS)
+library(MaddisonData)
+data(tstOcCh)
+OcChMdl <- function(y='y1.1', data=tstOcCh, init=c(logsdEps=0, logsdMigr=0)){
+  Zt <- matrix(1:0, 1, 2, dimnames = list('y', c('level', 'slope')))
+  Ht <- matrix(NA, 1, 1, dimnames=list('y', 'N01'))
+# updatefn will replace this NA in optim by exp(pars[1]). 
+  Y <- data[, y]
+  n <- length(Y)
+  States <- c('level', 'slope')
+  Tt <- array(c(1, 0, NA, 1), c(2,2, n), 
+              dimnames = list(States, States, data$year) )
+# updatefn will replace this NA in optim by d_t = diff(year) 
+# in a 3-d array version of this matrix. 
+  Rt <- array(c(1, 0, NA, NA), c(2, 2, n),  
+              dimnames = list(States, States, data$year) )
+# updatefn will replace in optim the first NA by exp(pars[2])*sqrt(d_t).
+# The second is 0 except for change years per j_t when it's exp(tail(par, 1))
+# in a 3-d array version of this matrix.
+  Qt <- diag(2)
+  dimnames(Qt) <- list(States, States)
+# The covariance of the transtion noise can be defined either via 
+# Qt or Rt. We use the latter here, which implies that Qt must be diag(2). 
+#
+# We also need `a1` = $a_1$, `P1` = $P_1$, and `P1inf1`, defined as follows: 
+  a1 <- matrix(c(Y[1], 0), 2, 1, dimnames=list(States, 'y'))
+  P1 <- matrix(0, 2, 2, dimnames=list(States, States))
+  P1inf <- diag(2)
+  dimnames(P1inf) <- dimnames(P1)
+#
+  OCformula <- as.formula(paste(y, '~ -1 + SSMcustom(Z = Zt, T = Tt, R = Rt,',
+                    'Q = Qt, a1 = a1, P1 = P1, P1inf = P1inf,',
+                    'state_names=States)' ) ) 
+  OCMdl <- SSModel(OCformula, data = data, H = Ht)
+  OCMdl
+}    
+OcChMdl1.1 <- OcChMdl()    
+class(OcChMdl1.1)
+```
+
+The values for `P1` and `P1inf` are taken from `r Citet(bib, "Helske17")`. 
+
+Next, we write `updateOcCh` to use as the argument `updatefn` in `fitSSM`. 
+
+```{r updateOcCh}
+updateOcCh <- function(pars, model, 
+          update_args=list(year=tstOcCh$year, jt = integer(0)), ...){
+  if(!inherits(update_args,'list')){
+    stop('updateArgs must be a list; has class = ', 
+         paste(class(update_args), collapse='; '))
+  }
+  if(!('year' %in% names(update_args))){
+    stop('updateArgs must have a component "year"; does not.')
+  }
+  year <- update_args$year
+  dyr <- c(1, diff(year))
+  if(!('jt' %in% names(update_args))){
+    stop('update_args must have a component "jt"; does not.')
+  }
+  jt <- update_args$jt
+#   
+  updateMdl <- model
+  n <- attr(updateMdl, 'n')
+  if(length(year) != n){
+    stop('length(year) must = n; length(year) = ', length(year), '; n = ', n)
+  }
+  if(!is.numeric(year)){
+    stop('year must be numeric; class(year) = ', 
+         paste(class(year), collapse='; '))
+  }
+#  
+  Ht <- updateMdl$H
+  Ht[1,1,1] <- exp(2*pars[1]) # pars[1] = log(sd(epsilon))
+  dimnames(Ht) <- list('y', 'y', NULL)
+  updateMdl$H <- Ht
+# matrices defined above as:   
+# Tt <- matrix(c(1, 0, NA, 1), 2, 2, 
+#             dimnames=list(c('level', 'slope'), c('level', 'slope')))
+# updatefn will replace this NA in optim by d_t = diff(year) 
+# in a 3-d array version of this matrix. 
+  Tt <- updateMdl$T
+  Tt[1, 2, ] <- dyr
+  dimnames(Tt)[[3]] <- year
+  updateMdl$T <- Tt
+# Rt <- matrix(c(1, 0, NA, NA), 2, 2, 
+#             dimnames=list(c('level', 'slope'), c('level', 'slope')))
+# updatefn will replace in optim the first NA by exp(pars[2])*sqrt(d_t).
+# The second is 0 except for change years per j_t when it's exp(tail(par, 1))
+# in a 3-d array version of this matrix.
+  Rt <- updateMdl$R
+  Rt[1, 2, ] <- exp(pars[2])*sqrt(dyr)
+  j. <- rep(NA, length(jt))
+  for(j in length(jt)){
+    j.[j] <- which.min(abs(year-jt[j]))
+  }
+  Rt[2, 2, ] <- 0
+  Rt[2, 2, j.] <- exp(tail(pars, 1)) 
+  States <- dimnames(Rt)[[1]]
+  etaStates <- paste0('eta', States)
+  dimnames(Rt) <- list(States, etaStates, year)
+  updateMdl$R <- Rt
+# Qt <- diag(2)
+# dimnames(Qt) <- dimnames(Rt)
+  dimnames(updateMdl$Q) <- list(etaStates, etaStates, NULL)
+# The covariance of the transition noise can be defined either via 
+# Qt or Rt. We use the latter here, which implied that Qt must be diag(2) 
+# and does not need to be changed by updatefn. 
+# add dimnames to y, Z, H, a1, P1, P1inf  
+#  dimnames(updateMdl$y) <- list(year) 
+#      y = time series, and dimnames don't work this way with time series. 
+  dimnames(updateMdl$Z) <- list('y', States, NULL) 
+  dimnames(updateMdl$H) <- list('epsy', 'epsy', NULL)
+  dimnames(updateMdl$a1) <- list(States, NULL)
+  dimnames(updateMdl$P1) <- list(States, States)
+  dimnames(updateMdl$P1inf) <- list(States, States)
+#             
+  updateMdl  
+}
+initOcCh <- c(logsdMeasure=0, logsdMigr=0)
+updateArgs1.1 <- list(year=tstOcCh$year, jt = 31)
+tstChg1.1 <- updateOcCh(initOcCh, OcChMdl1.1, update_args=updateArgs1.1)
+tstChg1.1$R[,,10:12]^2
+```
+
+## Estimate mean and slope 
+
+```{r fitOcCh}
+fitOcCh1.1 <- fitSSM(OcChMdl1.1, inits = initOcCh, updatefn = updateOcCh, 
+      update_args=updateArgs1.1,  method = "BFGS", nsim = 1000)
+fitOcCh1.1$optim.out$par
+exp(fitOcCh1.1$optim.out$par)
+fitOcCh1.1$model$R[,,10:12]
+```
+
+NOTE: fitOcCh1.1$model$R[2,2,11] should be nonzero. updatefn = updateOcCh works fine when I call it directly and pass update_args=updateArgs1.1 manually. However, 
+
+IGNORE THE REST OF THIS VIGNETTE; it's a work on progess. 
+
+smoothOcCh1.1 <- KFS(fitOcCh1.1$model)
+
+R10.12 <-smoothOcCh1.1$model$R[,,10:12]
+R10.12
+R10.12[1,2,]^2
+```
+
+
+
+
+matplot(tstOcCh$year, cbind(tstOcCh$y1, smoothOcCh1.1$alphahat[, 'level']), 
+        type='b')
+plot(tstOcCh$year, smoothOcCh1.1$alphahat[, 'slope'], type='b')
+                            
+                            
+```
+
+
+
+
+
+
+
+
+
+
+Next: 
+
+```{r GBRgrowthFit, eval=FALSE}
+library(MaddisonData)
+is.SSModel(selMadd2m)
+GBRgrowthMdl2 <- growthUpdateFn(EWMA1fit1$optim.out$par, selMadd2m)
+class(GBRgrowthMdl2)
+is.SSModel(GBRgrowthMdl2)
+
+GBRgrowthFit1 <- fitSSM(selMadd2m, inits=EWMA1fit1$optim.out$par, 
+                        method = "BFGS", updatefn = growthUpdateFn)
+(GBRgrowthLogLik1 <- logLik(GBRgrowthFit1$model))
+EWMA1logLik1
+```
+
+Problem: `GBRgrowthLogLik1` = (r GBRgrowthLogLik1) is much ______ than `EWMA1logLik1` = (r EWMA1logLik1): It should be greater, unless I misunderstand the likelihood computation. 
+
+If we only allow `Q[1, 1]` to be nonzero, then `fitSSM(selMadd2m, ...)` should be equivalent to `EWMA1fit1` ... but ignore that for the moment. 
+
+```{r GBRgrowthFit0, eval=FALSE}
+is.SSModel(selMadd2m)
+
+GBRgrowthLogLik1
+EWMA1logLik1
+```
+
+Let's plot the level and slope from `GBRgrowthLogLik1`. 
+
+```{r GBRgrowthLogLik1plot, eval=FALSE}
+GBRgrowthPlt1 <- ggplotPath2(GBRgrowthFit1)
+```
+
+The default value for `a1[2]` is too high, expanding the scale for `growthRate`. Make it smaller and refit. 
+
+```{r GBRa1, eval=FALSE}
+selMadd2m2 <- selMadd2m
+selMadd2m2$a1[2] <- .05
+#GBRgrowthMdl2a <- growthUpdateFn(GBRgrowthFit1$optim.out$par, selMadd2m2)
+GBRgrowthFit1a <- fitSSM(selMadd2m2, inits=GBRgrowthFit1$optim.out$par, 
+                        method = "BFGS", updatefn = growthUpdateFn)
+
+GBRlbls2 <- GBRlbls
+GBRlbls2$component <- 1
+GBRgrowthPlt1a <- ggplotPath2(GBRgrowthFit1a, Time=selMadd$year, 
+        object2=log(selMadd$gdppc), vlines=turningPts, 
+        hlines =list(c(1, 3, 10, 30), 0), labels=GBRlbls2)
+```
+
+Increase the fontsize for the axis labels. 
+
+```{r fontsize, eval=FALSE}
+GBRgrowthPlt1b <- ggplotPath2(GBRgrowthFit1a, Time=selMadd$year, 
+        object2=log(selMadd$gdppc), vlines=turningPts, 
+        hlines =list(c(1, 3, 10, 30), 0), labels=GBRlbls2, 
+        fontsize=20)
+```
+
+Write to `svg` file. 
+
+```{r svg, eval=FALSE}
+svg('GBRgrowthRate.svg')
+GBRgrowthPlt1b
+dev.off()
+```
+
+## References
+```{r results = "asis", echo = FALSE}
+PrintBibliography(bib)
+```

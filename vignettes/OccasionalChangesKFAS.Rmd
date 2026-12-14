@@ -1,5 +1,5 @@
 ---
-title: "Occasional changes in slope"
+title: "Locally constaant slope in KFAS"
 author: "Spencer Graves"
 date: "`r Sys.Date()`"
 output: html_document
@@ -33,7 +33,7 @@ $$y_t = Z_t \alpha_t + \epsilon_t$$
 
 $$\alpha_{t+1} = T_t \alpha_t + R_t \eta_t.$$
 
-where $\epsilon_t \tilde\ N(0, H_t)$, $\eta_t \tilde\ N(0, I)$ and $\alpha_1 \tilde\ N(a_1, P_1)$, independent of each other.  In this, $y_t$ is a $p$-vector (where $p$ may actually vary with $t$), $\alpha_t$ is $m$-dimensional, and $\eta_t$ has dimension $k$.  (See `r Citet(bib, "DurbinKoopman")` for more detail on this model.)
+where $\epsilon_t \tilde\ N(0, H_t)$, $\eta_t \tilde\ N(0, I)$ and $\alpha_1 \tilde\ N(a_1, P_1)$, independent of each other.  In this, $y_t$ is a $p$-vector (where $p$ may actually vary with $t$), $\alpha_t$ is $m$-dimensional, and $\eta_t$ has dimension $k$.  (See `r Citet(bib, "DurbinKoopman")` for more detail on this model.) $H_t$ is a `p` x `p` matrix, even when `p` = 1; it is *never* a scalar for `KFAS`. 
 
 We initially assume that $y_t$ is `log(realGDPperCapita)` for a single country. Generalizations could assume that $y_t$ could include `log(pop)` for that country or even for multiple countries. The [`tstOcCh`] dataset includes six simulated response variables `y0.1`, ..., `y5.9` with 20 observations for `year` = 11, ..., 40 with a gap in the middle, as is found in some series, e.g., for Holland / the Netherlands (`NLD`), in `MaddisonData`. This makes it easy to test the code with a small computational burden. 
 
@@ -66,19 +66,20 @@ $j_t$ = 1 for years with a change in slope and 0 otherwise, and $\rho_2$ = the s
 
 ## Coding 
 
-Following examples in `r Citet(bib, "Helske17")` and the documentation for [`fitSSM`], all the matrices that are time varying must be coded in 3-dimensional arrays, and all matrix values to be estimated are modified using a the `updatefn` argument to `fitSSM`. We next create templates for the required matrices and arrays inside function `OcChMdl`. 
+Following examples in `r Citet(bib, "Helske17")` and the documentation for [`fitSSM`], all the matrices that are time varying must be coded in 3-dimensional arrays, and all matrix values to be estimated are modified using a the `updatefn` argument to `fitSSM`. We next create templates for the required matrices and arrays inside function `locConstSlopeMdl`. 
 
-```{r }
+```{r locConstSlopeMdl}
 library(KFAS)
 library(MaddisonData)
-data(tstOcCh)
-OcChMdl <- function(y='y1.1', data=tstOcCh, init=c(logsdEps=0, logsdMigr=0)){
-  Zt <- matrix(1:0, 1, 2, dimnames = list('y', c('level', 'slope')))
+#data(tstOcCh)
+locConstSlopeMdl <- function(y='y1.1', data=tstOcCh, 
+  init=c(logsdEps=0, logsdLvl=0, logsdSlope=0)){
+  States <- c('level', 'slope')
+  Zt <- matrix(1:0, 1, 2, dimnames = list('y', States))
   Ht <- matrix(NA, 1, 1, dimnames=list('y', 'N01'))
 # updatefn will replace this NA in optim by exp(pars[1]). 
   Y <- data[, y]
   n <- length(Y)
-  States <- c('level', 'slope')
   Tt <- array(c(1, 0, NA, 1), c(2,2, n), 
               dimnames = list(States, States, data$year) )
 # updatefn will replace this NA in optim by d_t = diff(year) 
@@ -86,11 +87,10 @@ OcChMdl <- function(y='y1.1', data=tstOcCh, init=c(logsdEps=0, logsdMigr=0)){
   Rt <- array(c(1, 0, NA, NA), c(2, 2, n),  
               dimnames = list(States, States, data$year) )
 # updatefn will replace in optim the first NA by exp(pars[2])*sqrt(d_t).
-# The second is 0 except for change years per j_t when it's exp(tail(par, 1))
-# in a 3-d array version of this matrix.
+# The second is 0 except for change years per j_t when it's exp(par3[3])
   Qt <- diag(2)
   dimnames(Qt) <- list(States, States)
-# The covariance of the transtion noise can be defined either via 
+# The covariance of the transition noise can be defined either via 
 # Qt or Rt. We use the latter here, which implies that Qt must be diag(2). 
 #
 # We also need `a1` = $a_1$, `P1` = $P_1$, and `P1inf1`, defined as follows: 
@@ -105,7 +105,7 @@ OcChMdl <- function(y='y1.1', data=tstOcCh, init=c(logsdEps=0, logsdMigr=0)){
   OCMdl <- SSModel(OCformula, data = data, H = Ht)
   OCMdl
 }    
-OcChMdl1.1 <- OcChMdl()    
+OcChMdl1.1 <- locConstSlopeMdl()    
 class(OcChMdl1.1)
 ```
 
@@ -115,7 +115,7 @@ Next, we write `updateOcCh` to use as the argument `updatefn` in `fitSSM`.
 
 ```{r updateOcCh}
 updateOcCh <- function(pars, model, 
-          update_args=list(year=tstOcCh$year, jt = integer(0)), ...){
+                       update_args=list(year=tstOcCh$year, jt = 31), ...){
   if(!inherits(update_args,'list')){
     stop('updateArgs must be a list; has class = ', 
          paste(class(update_args), collapse='; '))
@@ -197,15 +197,13 @@ tstChg1.1$R[,,10:12]^2
 
 ```{r fitOcCh}
 fitOcCh1.1 <- fitSSM(OcChMdl1.1, inits = initOcCh, updatefn = updateOcCh, 
-      update_args=updateArgs1.1,  method = "BFGS", nsim = 1000)
-fitOcCh1.1$optim.out$par
-exp(fitOcCh1.1$optim.out$par)
+      update_args=updateArgs1.1, method = "BFGS", nsim = 1000)
 fitOcCh1.1$model$R[,,10:12]
 ```
 
 NOTE: fitOcCh1.1$model$R[2,2,11] should be nonzero. updatefn = updateOcCh works fine when I call it directly and pass update_args=updateArgs1.1 manually. However, 
 
-IGNORE THE REST OF THIS VIGNETTE; it's a work on progess. 
+IGNORE THE REST OF THIS VIGNETTE; it's a work on progress. 
 
 smoothOcCh1.1 <- KFS(fitOcCh1.1$model)
 

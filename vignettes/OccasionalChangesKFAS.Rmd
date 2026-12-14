@@ -72,8 +72,7 @@ Following examples in `r Citet(bib, "Helske17")` and the documentation for [`fit
 library(KFAS)
 library(MaddisonData)
 #data(tstOcCh)
-locConstSlopeMdl <- function(y='y1.1', data=tstOcCh, 
-  init=c(logsdEps=0, logsdLvl=0, logsdSlope=0)){
+locConstSlopeMdl <- function(y='y1.1', data=tstOcCh){
   States <- c('level', 'slope')
   Zt <- matrix(1:0, 1, 2, dimnames = list('y', States))
   Ht <- matrix(NA, 1, 1, dimnames=list('y', 'N01'))
@@ -114,8 +113,28 @@ The values for `P1` and `P1inf` are taken from `r Citet(bib, "Helske17")`.
 Next, we write `updateOcCh` to use as the argument `updatefn` in `fitSSM`. 
 
 ```{r updateOcCh}
-updateOcCh <- function(pars, model, 
+updateLocConstSlope <- function(pars, model, 
                        update_args=list(year=tstOcCh$year, jt = 31), ...){
+##
+## Force leing(pars) = 4
+##
+  parNames <- c('logsdEps', 'logsdLvl', 'logsdSlopeJump', 'logsdSlope') 
+if((length(pars)<1) | (length(pars)>4)){
+  stop('length(pars) must be 1:4; is ', length(pars))
+} else {
+  lenExt <- max(0, 4-length(pars))
+  par <- c(pars, rep(tail(pars, 1), length=lenExt))
+  if(length(pars)<4)par[4] <- -Inf
+  t4 <- seq(length(pars)+1, length=lenExt)
+  names(par)[t4] <- parNames[t4]
+}
+if(length(names(par))>0){
+  oops <- unique(c(which(is.na(names(par))), which(names(par)=='')))
+  names(par)[oops] <- parNames[oops]
+} else names(par) <- parNames
+##
+## Check update_orgs  
+##
   if(!inherits(update_args,'list')){
     stop('updateArgs must be a list; has class = ', 
          paste(class(update_args), collapse='; '))
@@ -129,7 +148,9 @@ updateOcCh <- function(pars, model,
     stop('update_args must have a component "jt"; does not.')
   }
   jt <- update_args$jt
-#   
+##
+## updateMdl
+##  
   updateMdl <- model
   n <- attr(updateMdl, 'n')
   if(length(year) != n){
@@ -141,7 +162,7 @@ updateOcCh <- function(pars, model,
   }
 #  
   Ht <- updateMdl$H
-  Ht[1,1,1] <- exp(2*pars[1]) # pars[1] = log(sd(epsilon))
+  Ht[1,1,1] <- exp(2*par[1]) # pars[1] = log(sd(epsilon))
   dimnames(Ht) <- list('y', 'y', NULL)
   updateMdl$H <- Ht
 # matrices defined above as:   
@@ -159,13 +180,13 @@ updateOcCh <- function(pars, model,
 # The second is 0 except for change years per j_t when it's exp(tail(par, 1))
 # in a 3-d array version of this matrix.
   Rt <- updateMdl$R
-  Rt[1, 2, ] <- exp(pars[2])*sqrt(dyr)
+  Rt[1, 2, ] <- exp(par[2])*sqrt(dyr)
   j. <- rep(NA, length(jt))
   for(j in length(jt)){
     j.[j] <- which.min(abs(year-jt[j]))
   }
-  Rt[2, 2, ] <- 0
-  Rt[2, 2, j.] <- exp(tail(pars, 1)) 
+  Rt[2, 2, ] <- exp(par[4])
+  Rt[2, 2, j.] <- exp(par[3]) 
   States <- dimnames(Rt)[[1]]
   etaStates <- paste0('eta', States)
   dimnames(Rt) <- list(States, etaStates, year)
@@ -187,18 +208,29 @@ updateOcCh <- function(pars, model,
 #             
   updateMdl  
 }
-initOcCh <- c(logsdMeasure=0, logsdMigr=0)
+initOcCh <- c(logsdEps=-7, logsdLvl=-6, logsdSlopeJump=-5, logsdSlope=-8) 
 updateArgs1.1 <- list(year=tstOcCh$year, jt = 31)
-tstChg1.1 <- updateOcCh(initOcCh, OcChMdl1.1, update_args=updateArgs1.1)
+tstChg1.1 <- updateLocConstSlope(initOcCh, OcChMdl1.1, update_args=updateArgs1.1)
 tstChg1.1$R[,,10:12]^2
+initOcCh2 <- initOcCh[1:2]
+tstChg1.1a <- updateLocConstSlope(initOcCh2, OcChMdl1.1, update_args=updateArgs1.1)
+tstChg1.1a$R[,,10:12]^2
 ```
 
 ## Estimate mean and slope 
 
 ```{r fitOcCh}
-fitOcCh1.1 <- fitSSM(OcChMdl1.1, inits = initOcCh, updatefn = updateOcCh, 
-      update_args=updateArgs1.1, method = "BFGS", nsim = 1000)
+fitOcCh1.1 <- fitSSM(OcChMdl1.1, inits = 0, 
+      updatefn = updateLocConstSlope, update_args=updateArgs1.1, 
+      method = "BFGS", nsim = 1000)
+fitOcCh1.1$optim.out$par
 fitOcCh1.1$model$R[,,10:12]
+
+fitOcCh1.1b <- fitSSM(OcChMdl1.1, inits = rep(fitOcCh1.1$optim.out$par, 2), 
+      updatefn = updateLocConstSlope, update_args=updateArgs1.1, 
+      method = "BFGS", nsim = 1000)
+fitOcCh1.1b$optim.out$par
+# maybe 2 parameters are not independently estimable? 
 ```
 
 NOTE: fitOcCh1.1$model$R[2,2,11] should be nonzero. updatefn = updateOcCh works fine when I call it directly and pass update_args=updateArgs1.1 manually. However, 
